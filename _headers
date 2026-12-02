@@ -1,0 +1,18 @@
+# Cloudflare Pages response headers
+
+# Keep the pages.dev preview address out of search results (the real site is texasorthopedicandspine.com).
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex
+
+# Keep the www copy out of search results until a www -> apex redirect is in place.
+https://www.texasorthopedicandspine.com/*
+  X-Robots-Tag: noindex
+
+/*
+  Strict-Transport-Security: max-age=31536000
+
+/images/*
+  Cache-Control: public, max-age=2592000
+
+/llms.txt
+  Content-Type: text/plain; charset=utf-8
