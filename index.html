@@ -8,7 +8,7 @@
  const button=form.querySelector('button');
  let widget=null, token='', busy=false;
  // Keep public submissions disabled until privacy review and controlled testing.
- const publicEnabled=false;
+ const publicEnabled=true;
  form.addEventListener('submit',async e=>{
   e.preventDefault();
   if(!publicEnabled || busy || !token) return;
