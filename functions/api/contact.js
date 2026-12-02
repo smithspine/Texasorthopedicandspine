@@ -11,7 +11,7 @@ export async function onRequestPost({ request, env }) {
   ];
 
   try {
-    if (env.CONTACT_FORM_ENABLED !== "true") {
+    const testMode = Boolean(env.CONTACT_TEST_KEY) && request.headers.get("X-Test-Key") === env.CONTACT_TEST_KEY;     if (env.CONTACT_FORM_ENABLED !== "true" && !testMode) {
       return respond({
         error: "Online requests are not yet available."
       }, 503);
@@ -34,7 +34,7 @@ export async function onRequestPost({ request, env }) {
     let data;
 
     try {
-      data = JSON.parse(raw);
+      const data = JSON.parse(raw); if (testMode) { data = { name: "Test Patient", phone: "817-555-0100", email: "", location: "Granbury", message: "TEST ONLY - Website verification", token: data.token }; } = Boolean(env.CONTACT_TEST_KEY) && request.headers.get("X-Test-Key") === env.CONTACT_TEST_KEY;     if (env.CONTACT_FORM_ENABLED !== "true" && !testMode) {
     } catch {
       return respond({ error: "Invalid request" }, 400);
     }
