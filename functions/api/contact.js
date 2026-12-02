@@ -5,14 +5,93 @@ export async function onRequestPost({ request, env }) {
       headers: { "Cache-Control": "no-store" }
     });
 
-  if (
-    !env.CONTACT_TEST_KEY ||
-    request.headers.get("X-Test-Key") !== env.CONTACT_TEST_KEY
-  ) {
-    return respond({ error: "Public submissions disabled" }, 403);
-  }
+  const allowedHosts = [
+    "texasorthopedicandspine.com",
+    "www.texasorthopedicandspine.com"
+  ];
 
   try {
+    if (env.CONTACT_FORM_ENABLED !== "true") {
+      return respond({
+        error: "Online requests are not yet available."
+      }, 503);
+    }
+
+    const origin = request.headers.get("Origin");
+
+    if (!allowedHosts.some(
+      host => origin === `https://${host}`
+    )) {
+      return respond({ error: "Invalid origin" }, 403);
+    }
+
+    const raw = await request.text();
+
+    if (raw.length > 10000) {
+      return respond({ error: "Request too large" }, 413);
+    }
+
+    let data;
+
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      return respond({ error: "Invalid request" }, 400);
+    }
+
+    const clean = (value, max) =>
+      typeof value === "string"
+        ? value.trim().slice(0, max)
+        : "";
+
+    const name = clean(data.name, 120);
+    const phone = clean(data.phone, 40);
+    const email = clean(data.email, 254);
+    const location = clean(data.location, 80);
+    const message = clean(data.message, 1000);
+    const token = clean(data.token, 2048);
+
+    if (!name || !phone || !token) {
+      return respond({
+        error: "Please complete the required fields."
+      }, 400);
+    }
+
+    if (phone.replace(/\D/g, "").length < 10) {
+      return respond({
+        error: "Please enter a valid telephone number."
+      }, 400);
+    }
+
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return respond({
+        error: "Please enter a valid email address."
+      }, 400);
+    }
+
+    const verification = await fetch(
+      "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+      {
+        method: "POST",
+        body: new URLSearchParams({
+          secret: env.TURNSTILE_SECRET_KEY,
+          response: token
+        })
+      }
+    );
+
+    const result = await verification.json();
+
+    if (
+      !verification.ok ||
+      !result.success ||
+      !allowedHosts.includes(result.hostname)
+    ) {
+      return respond({
+        error: "Security verification failed. Please try again."
+      }, 403);
+    }
+
     const tokenResponse = await fetch(
       `https://login.microsoftonline.com/${env.MICROSOFT_TENANT_ID}/oauth2/v2.0/token`,
       {
@@ -28,26 +107,25 @@ export async function onRequestPost({ request, env }) {
 
     if (!tokenResponse.ok) {
       return respond({
-        error: "Microsoft authentication failed",
-        status: tokenResponse.status
+        error: "Unable to send request. Please call our office."
       }, 502);
     }
 
     const { access_token } = await tokenResponse.json();
 
-    const message = {
+    const mail = {
       message: {
-        subject: "TEST - Website Appointment Request",
+        subject: "New Website Appointment Request",
         body: {
           contentType: "Text",
           content: [
-            "New appointment request - TEST ONLY",
+            "New appointment request",
             "",
-            "Name: Test Patient",
-            "Telephone: 817-555-0100",
-            "Email: Not provided",
-            "Preferred office: Granbury",
-            "Problem or need: Website delivery test.",
+            `Name: ${name}`,
+            `Telephone: ${phone}`,
+            `Email: ${email || "Not provided"}`,
+            `Preferred office: ${location || "No preference"}`,
+            `Problem or need: ${message || "Not provided"}`,
             "",
             "Texas Orthopedic & Spine"
           ].join("\n")
@@ -71,25 +149,24 @@ export async function onRequestPost({ request, env }) {
           Authorization: `Bearer ${access_token}`,
           "Content-Type": "application/json"
         },
-        body: JSON.stringify(message)
+        body: JSON.stringify(mail)
       }
     );
 
     if (!mailResponse.ok) {
       return respond({
-        error: "Microsoft email delivery failed",
-        status: mailResponse.status
+        error: "Unable to send request. Please call our office."
       }, 502);
     }
 
     return respond({
       success: true,
-      message: "Test email accepted by Microsoft"
+      message: "Your request has been submitted. Our office will contact you."
     });
 
   } catch {
     return respond({
-      error: "Unable to process request"
+      error: "Unable to process request. Please call our office."
     }, 500);
   }
 }
