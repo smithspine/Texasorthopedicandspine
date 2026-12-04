@@ -104,22 +104,63 @@ export async function onRequestPost({ request, env }) {
 
     const { access_token } = await tokenResponse.json();
 
+    const practiceName = env.CONTACT_SENDER_NAME || "Texas Orthopedic & Spine";
+    const office = location && location !== "No preference" ? location : "No office preference";
+
+    const esc = value => String(value)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+    const digits = phone.replace(/\D/g, "");
+    const telHref = digits.length === 10 ? `+1${digits}` : (phone.startsWith("+") ? `+${digits}` : digits);
+
+    const submitted = new Date().toLocaleString("en-US", {
+      timeZone: "America/Chicago",
+      dateStyle: "medium",
+      timeStyle: "short"
+    });
+
+    const row = (label, value) => `
+          <tr>
+            <td style="padding:8px 12px;border-bottom:1px solid #e5e7eb;color:#6b7280;font-size:13px;width:150px;vertical-align:top;">${label}</td>
+            <td style="padding:8px 12px;border-bottom:1px solid #e5e7eb;color:#111827;font-size:15px;">${value}</td>
+          </tr>`;
+
+    const html = `
+      <div style="font-family:Segoe UI,Arial,sans-serif;max-width:640px;">
+        <div style="background:#b91c1c;color:#ffffff;padding:12px 16px;font-size:16px;font-weight:600;">
+          Priority: new patient appointment request
+        </div>
+        <p style="margin:16px 0 8px;color:#111827;font-size:15px;">
+          A patient submitted the appointment form on texasorthopedicandspine.com. Please call them back.
+        </p>
+        <table style="border-collapse:collapse;width:100%;margin-top:8px;">
+          ${row("Patient name", esc(name))}
+          ${row("Telephone", `<a href="tel:${esc(telHref)}">${esc(phone)}</a>`)}
+          ${row("Email", email ? `<a href="mailto:${esc(email)}">${esc(email)}</a>` : "Not provided")}
+          ${row("Preferred office", esc(office))}
+          ${row("Problem or need", message ? esc(message).replace(/\n/g, "<br>") : "Not provided")}
+          ${row("Submitted", esc(submitted) + " (Central)")}
+        </table>
+        <p style="margin:16px 0 0;color:#6b7280;font-size:12px;">
+          Sent by the ${esc(practiceName)} website appointment form.${email ? " Replying to this email will go to the patient." : ""}
+        </p>
+      </div>`;
+
     const mail = {
       message: {
-        subject: "New Website Appointment Request",
+        subject: `PRIORITY – New Patient Appointment Request – ${office}`,
+        importance: "high",
+        from: {
+          emailAddress: {
+            name: practiceName,
+            address: env.MICROSOFT_SENDER_EMAIL
+          }
+        },
+        ...(email ? { replyTo: [{ emailAddress: { name, address: email } }] } : {}),
         body: {
-          contentType: "Text",
-          content: [
-            "New appointment request",
-            "",
-            `Name: ${name}`,
-            `Telephone: ${phone}`,
-            `Email: ${email || "Not provided"}`,
-            `Preferred office: ${location || "No preference"}`,
-            `Problem or need: ${message || "Not provided"}`,
-            "",
-            "Texas Orthopedic & Spine"
-          ].join("\n")
+          contentType: "HTML",
+          content: html
         },
         toRecipients: [
           {
